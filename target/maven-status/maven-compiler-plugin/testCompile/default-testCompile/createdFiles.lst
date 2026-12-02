@@ -1,2 +1,3 @@
 com\reliableblackjack\common\DeckTest.class
+com\reliableblackjack\game\GameTest.class
 com\reliableblackjack\game\HandTest.class
