@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Objects;
 
 public class Game {
 
@@ -36,7 +37,11 @@ public class Game {
     private int currentPlayerIndex;
 
     public Game() {
-        this.deck = new Deck();
+        this(new Deck());
+    }
+
+    public Game(Deck deck) {
+        this.deck = Objects.requireNonNull(deck, "Deck cannot be null");
         this.players = new ArrayList<>();
         this.dealerHand = new Hand();
         this.finishedPlayers = new HashSet<>();
@@ -48,14 +53,12 @@ public class Game {
     public synchronized Player addPlayer(String name) {
         if (status != Status.WAITING) {
             throw new IllegalStateException(
-                    "Cannot add players after the game has started"
-            );
+                    "Cannot add players after the game has started");
         }
 
         if (players.size() >= 3) {
             throw new IllegalStateException(
-                    "Maximum number of players reached"
-            );
+                    "Maximum number of players reached");
         }
 
         Player player = new Player(name);
@@ -71,8 +74,7 @@ public class Game {
 
         if (players.isEmpty()) {
             throw new IllegalStateException(
-                    "At least one player is required"
-            );
+                    "At least one player is required");
         }
 
         status = Status.IN_PROGRESS;
