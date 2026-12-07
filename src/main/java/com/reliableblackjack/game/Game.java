@@ -87,6 +87,13 @@ public class Game {
         dealerHand.addCard(deck.draw());
         dealerHand.addCard(deck.draw());
 
+        // A natural Blackjack by the dealer ends the game immediately.
+        if (dealerHand.isBlackjack()) {
+            calculateResults();
+            status = Status.FINISHED;
+            return;
+        }
+
         for (Player player : players) {
             if (player.getHand().isBlackjack()) {
                 finishedPlayers.add(player.getId());

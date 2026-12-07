@@ -4,8 +4,55 @@ package com.reliableblackjack.game;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.reliableblackjack.common.Card;
+import com.reliableblackjack.common.Deck;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 class GameTest {
+
+    private static Card card(Card.Rank rank, Card.Suit suit) {
+        return new Card(suit, rank);
+    }
+
+    private static Deck createDeckInDrawOrder(Card... drawOrder) {
+        List<Card> cards = new ArrayList<>(List.of(drawOrder));
+        Collections.reverse(cards);
+        return new Deck(cards);
+    }
+
+
+    @Test
+    void shouldMoveToNextPlayerAfterBustWithDeterministicDeck() {
+        Deck deck = createDeckInDrawOrder(
+                card(Card.Rank.TEN, Card.Suit.HEARTS),
+                card(Card.Rank.SEVEN, Card.Suit.HEARTS),
+
+                card(Card.Rank.NINE, Card.Suit.DIAMONDS),
+                card(Card.Rank.SEVEN, Card.Suit.DIAMONDS),
+
+                card(Card.Rank.TEN, Card.Suit.CLUBS),
+                card(Card.Rank.SEVEN, Card.Suit.CLUBS),
+
+                card(Card.Rank.FIVE, Card.Suit.SPADES));
+
+        Game game = new Game(deck);
+
+        Player player1 = game.addPlayer("Player 1");
+        Player player2 = game.addPlayer("Player 2");
+
+        game.start();
+
+        Card drawnCard = game.hit(player1.getId());
+
+        assertEquals(Card.Rank.FIVE, drawnCard.getRank());
+        assertTrue(player1.getHand().isBust());
+
+        assertEquals(player2.getId(), game.getCurrentPlayer().getId());
+        assertEquals(Game.Status.IN_PROGRESS, game.getStatus());
+    }
 
     @Test
     void shouldRegisterPlayers() {
@@ -27,13 +74,22 @@ class GameTest {
 
         assertThrows(
                 IllegalStateException.class,
-                () -> game.addPlayer("Player 4")
-        );
+                () -> game.addPlayer("Player 4"));
     }
 
     @Test
     void shouldStartWithFirstPlayerTurn() {
-        Game game = new Game();
+        Deck deck = createDeckInDrawOrder(
+                card(Card.Rank.TEN, Card.Suit.HEARTS),
+                card(Card.Rank.SEVEN, Card.Suit.HEARTS),
+
+                card(Card.Rank.NINE, Card.Suit.DIAMONDS),
+                card(Card.Rank.SEVEN, Card.Suit.DIAMONDS),
+
+                card(Card.Rank.TEN, Card.Suit.CLUBS),
+                card(Card.Rank.SEVEN, Card.Suit.CLUBS));
+
+        Game game = new Game(deck);
 
         Player player1 = game.addPlayer("Player 1");
         game.addPlayer("Player 2");
@@ -41,43 +97,36 @@ class GameTest {
         game.start();
 
         assertEquals(Game.Status.IN_PROGRESS, game.getStatus());
-
-        if (game.getCurrentPlayer() != null) {
-            assertEquals(player1.getId(), game.getCurrentPlayer().getId());
-        }
+        assertNotNull(game.getCurrentPlayer());
+        assertEquals(player1.getId(), game.getCurrentPlayer().getId());
     }
 
-    
-@Test
-void shouldMoveToNextPlayerAfterStand() {
-    Game game = new Game();
+    @Test
+    void shouldMoveToNextPlayerAfterStand() {
+        Deck deck = createDeckInDrawOrder(
+                card(Card.Rank.TEN, Card.Suit.HEARTS),
+                card(Card.Rank.SEVEN, Card.Suit.HEARTS),
 
-    game.addPlayer("Player 1");
-    game.addPlayer("Player 2");
+                card(Card.Rank.NINE, Card.Suit.DIAMONDS),
+                card(Card.Rank.SEVEN, Card.Suit.DIAMONDS),
 
-    game.start();
+                card(Card.Rank.TEN, Card.Suit.CLUBS),
+                card(Card.Rank.SEVEN, Card.Suit.CLUBS));
 
-    Player currentPlayer = game.getCurrentPlayer();
+        Game game = new Game(deck);
 
-    assertNotNull(currentPlayer);
+        Player player1 = game.addPlayer("Player 1");
+        Player player2 = game.addPlayer("Player 2");
 
-    game.stand(currentPlayer.getId());
+        game.start();
 
-    Player nextPlayer = game.getCurrentPlayer();
+        assertEquals(player1.getId(), game.getCurrentPlayer().getId());
 
-    // The previous player must no longer be the active player.
-    assertNotEquals(
-            currentPlayer.getId(),
-            nextPlayer != null ? nextPlayer.getId() : null
-    );
+        game.stand(player1.getId());
 
-    // The game must either have moved to another player
-    // or finished because no active players remain.
-    assertTrue(
-            nextPlayer != null || game.getStatus() == Game.Status.FINISHED
-    );
-}
-
+        assertEquals(player2.getId(), game.getCurrentPlayer().getId());
+        assertEquals(Game.Status.IN_PROGRESS, game.getStatus());
+    }
 
     @Test
     void shouldFinishWhenAllPlayersStand() {
@@ -102,6 +151,37 @@ void shouldMoveToNextPlayerAfterStand() {
     }
 
     @Test
+    void shouldFinishImmediatelyWhenDealerHasNaturalBlackjack() {
+        Deck deck = createDeckInDrawOrder(
+                card(Card.Rank.TEN, Card.Suit.HEARTS),
+                card(Card.Rank.SEVEN, Card.Suit.HEARTS),
+
+                card(Card.Rank.NINE, Card.Suit.DIAMONDS),
+                card(Card.Rank.SEVEN, Card.Suit.DIAMONDS),
+
+                card(Card.Rank.ACE, Card.Suit.CLUBS),
+                card(Card.Rank.KING, Card.Suit.CLUBS));
+
+        Game game = new Game(deck);
+
+        Player player1 = game.addPlayer("Player 1");
+        Player player2 = game.addPlayer("Player 2");
+
+        game.start();
+
+        assertEquals(Game.Status.FINISHED, game.getStatus());
+        assertNull(game.getCurrentPlayer());
+
+        assertEquals(
+                Game.Result.LOSS,
+                game.getResults().get(player1.getId()));
+
+        assertEquals(
+                Game.Result.LOSS,
+                game.getResults().get(player2.getId()));
+    }
+
+    @Test
     void shouldRejectActionFromWrongPlayer() {
         Game game = new Game();
 
@@ -114,8 +194,7 @@ void shouldMoveToNextPlayerAfterStand() {
                 && !game.getCurrentPlayer().getId().equals(player2.getId())) {
             assertThrows(
                     IllegalStateException.class,
-                    () -> game.stand(player2.getId())
-            );
+                    () -> game.stand(player2.getId()));
         }
     }
 }
