@@ -3,6 +3,9 @@ package com.reliableblackjack.game;
 
 import com.reliableblackjack.common.Card;
 import com.reliableblackjack.common.Deck;
+import com.reliableblackjack.remote.dto.CardDto;
+import com.reliableblackjack.remote.dto.GameSnapshot;
+import com.reliableblackjack.remote.dto.PlayerDto;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -190,6 +193,57 @@ public class Game {
 
             results.put(player.getId(), result);
         }
+    }
+
+    public synchronized GameSnapshot getSnapshot() {
+
+        List<PlayerDto> playerSnapshots = new ArrayList<>();
+
+        for (Player player : players) {
+
+            List<CardDto> playerCards = new ArrayList<>();
+
+            for (Card card : player.getHand().getCards()) {
+                playerCards.add(
+                        new CardDto(
+                                card.getSuit().name(),
+                                card.getRank().name()));
+            }
+
+            playerSnapshots.add(
+                    new PlayerDto(
+                            player.getId(),
+                            player.getName(),
+                            playerCards,
+                            player.getHand().calculateScore()));
+        }
+
+        List<CardDto> dealerCards = new ArrayList<>();
+
+        for (Card card : dealerHand.getCards()) {
+            dealerCards.add(
+                    new CardDto(
+                            card.getSuit().name(),
+                            card.getRank().name()));
+        }
+
+        Player currentPlayer = getCurrentPlayer();
+
+        Map<String, String> resultSnapshots = new LinkedHashMap<>();
+
+        for (Map.Entry<String, Result> entry : results.entrySet()) {
+            resultSnapshots.put(
+                    entry.getKey(),
+                    entry.getValue().name());
+        }
+
+        return new GameSnapshot(
+                status.name(),
+                playerSnapshots,
+                dealerCards,
+                dealerHand.calculateScore(),
+                currentPlayer != null ? currentPlayer.getId() : null,
+                resultSnapshots);
     }
 
     public synchronized Player getCurrentPlayer() {

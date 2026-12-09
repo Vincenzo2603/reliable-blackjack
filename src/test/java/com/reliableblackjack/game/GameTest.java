@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import com.reliableblackjack.common.Card;
 import com.reliableblackjack.common.Deck;
+import com.reliableblackjack.remote.dto.GameSnapshot;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,7 +23,6 @@ class GameTest {
         Collections.reverse(cards);
         return new Deck(cards);
     }
-
 
     @Test
     void shouldMoveToNextPlayerAfterBustWithDeterministicDeck() {
@@ -197,4 +197,51 @@ class GameTest {
                     () -> game.stand(player2.getId()));
         }
     }
+
+    @Test
+    void shouldCreateGameSnapshotWithCorrectData() {
+        Deck deck = createDeckInDrawOrder(
+                card(Card.Rank.TEN, Card.Suit.HEARTS),
+                card(Card.Rank.SEVEN, Card.Suit.HEARTS),
+
+                card(Card.Rank.NINE, Card.Suit.DIAMONDS),
+                card(Card.Rank.SEVEN, Card.Suit.DIAMONDS),
+
+                card(Card.Rank.TEN, Card.Suit.CLUBS),
+                card(Card.Rank.SEVEN, Card.Suit.CLUBS));
+
+        Game game = new Game(deck);
+
+        Player player1 = game.addPlayer("Player 1");
+        game.addPlayer("Player 2");
+
+        game.start();
+
+        GameSnapshot snapshot = game.getSnapshot();
+
+        assertEquals("IN_PROGRESS", snapshot.getStatus());
+
+        assertEquals(2, snapshot.getPlayers().size());
+
+        assertEquals("Player 1", snapshot.getPlayers().get(0).getName());
+        assertEquals(17, snapshot.getPlayers().get(0).getScore());
+
+        assertEquals(2, snapshot.getPlayers().get(0).getCards().size());
+
+        assertEquals(2, snapshot.getDealerCards().size());
+        assertEquals(17, snapshot.getDealerScore());
+
+        assertEquals(
+                player1.getId(),
+                snapshot.getCurrentPlayerId());
+
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> snapshot.getPlayers().clear());
+
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> snapshot.getPlayers().get(0).getCards().clear());
+    }
+
 }
