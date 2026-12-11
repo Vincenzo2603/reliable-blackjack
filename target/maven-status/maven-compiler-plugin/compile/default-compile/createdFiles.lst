@@ -1,9 +1,13 @@
 com\reliableblackjack\remote\dto\GameSnapshot.class
+com\reliableblackjack\server\DealerService.class
 com\reliableblackjack\game\Game.class
+com\reliableblackjack\server\ServerMain.class
 com\reliableblackjack\game\Hand$1.class
 com\reliableblackjack\remote\dto\PlayerDto.class
 com\reliableblackjack\game\Hand.class
+com\reliableblackjack\client\ClientMain.class
 com\reliableblackjack\common\Card$Rank.class
+com\reliableblackjack\remote\DealerRemote.class
 com\reliableblackjack\game\Game$Result.class
 com\reliableblackjack\common\Deck.class
 com\reliableblackjack\common\Card.class
