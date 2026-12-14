@@ -1,6 +1,7 @@
 
 package com.reliableblackjack.server;
 
+import com.reliableblackjack.simulation.DelaySimulator;
 import com.reliableblackjack.game.Game;
 import com.reliableblackjack.game.Player;
 import com.reliableblackjack.remote.DealerRemote;
@@ -15,6 +16,8 @@ public class DealerService extends UnicastRemoteObject
     private static final long serialVersionUID = 1L;
 
     private final Game game;
+
+    private final DelaySimulator delaySimulator = new DelaySimulator(5000);
 
     public DealerService() throws RemoteException {
         super();
@@ -43,10 +46,16 @@ public class DealerService extends UnicastRemoteObject
 
         validateRequestId(requestId);
 
-        // TODO: implementare la deduplicazione tramite requestId.
+        // Esegue l'operazione di gioco.
         game.hit(playerId);
 
-        return game.getSnapshot();
+        // Prepara la risposta.
+        GameSnapshot snapshot = game.getSnapshot();
+
+        // Simula un ritardo prima di inviare la risposta al client.
+        delaySimulator.applyDelay();
+
+        return snapshot;
     }
 
     @Override

@@ -8,11 +8,26 @@ import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.util.Scanner;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public class ClientMain {
 
     private static final int RMI_PORT = 1099;
     private static final String SERVICE_NAME = "DealerService";
+    private static final int REQUEST_TIMEOUT_SECONDS = 2;
+    private static final int MAX_RETRIES = 1;
+    private static final int RETRY_DELAY_MILLIS = 500;
+
+    private static final ExecutorService remoteExecutor = Executors.newCachedThreadPool(task -> {
+        Thread thread = new Thread(task, "rmi-request-worker");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     public static void main(String[] args) {
 
@@ -23,12 +38,10 @@ public class ClientMain {
         try {
             Registry registry = LocateRegistry.getRegistry(
                     serverHost,
-                    RMI_PORT
-            );
+                    RMI_PORT);
 
             DealerRemote dealer = (DealerRemote) registry.lookup(
-                    SERVICE_NAME
-            );
+                    SERVICE_NAME);
 
             Scanner scanner = new Scanner(System.in);
 
@@ -53,19 +66,15 @@ public class ClientMain {
 
                 if ("WAITING".equals(snapshot.getStatus())) {
 
-                    boolean isFirstPlayer =
-                            !snapshot.getPlayers().isEmpty()
+                    boolean isFirstPlayer = !snapshot.getPlayers().isEmpty()
                             && playerId.equals(
-                                    snapshot.getPlayers().get(0).getId()
-                            );
+                                    snapshot.getPlayers().get(0).getId());
 
                     if (isFirstPlayer) {
                         System.out.println(
-                                "You are the first registered player."
-                        );
+                                "You are the first registered player.");
                         System.out.print(
-                                "Type START to begin the game: "
-                        );
+                                "Type START to begin the game: ");
 
                         String command = scanner.nextLine();
 
@@ -74,8 +83,7 @@ public class ClientMain {
                         }
                     } else {
                         System.out.println(
-                                "Waiting for the first player to start..."
-                        );
+                                "Waiting for the first player to start...");
                         Thread.sleep(1000);
                     }
 
@@ -98,7 +106,62 @@ public class ClientMain {
                 String requestId = UUID.randomUUID().toString();
 
                 if ("1".equals(choice)) {
-                    dealer.hit(playerId, requestId);
+
+                    boolean completed = false;
+
+                    for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+
+                        System.out.println(
+                                "Sending HIT request. Attempt: " + (attempt + 1));
+
+                        Future<GameSnapshot> hitFuture = remoteExecutor.submit(
+                                () -> dealer.hit(playerId, requestId));
+
+                        try {
+                            hitFuture.get(
+                                    REQUEST_TIMEOUT_SECONDS,
+                                    TimeUnit.SECONDS);
+
+                            System.out.println("HIT response received.");
+                            completed = true;
+                            break;
+
+                        } catch (TimeoutException e) {
+
+                            hitFuture.cancel(true);
+
+                            System.out.println(
+                                    "TIMEOUT: HIT response not received within "
+                                            + REQUEST_TIMEOUT_SECONDS
+                                            + " seconds.");
+
+                            if (attempt < MAX_RETRIES) {
+                                System.out.println("Retrying the same HIT request...");
+
+                                Thread.sleep(RETRY_DELAY_MILLIS);
+                            }
+
+                        } catch (ExecutionException e) {
+
+                            System.err.println(
+                                    "HIT request failed: " + e.getCause());
+                            break;
+
+                        } catch (InterruptedException e) {
+
+                            hitFuture.cancel(true);
+                            Thread.currentThread().interrupt();
+
+                            System.err.println("HIT request interrupted.");
+                            return;
+                        }
+                    }
+
+                    if (!completed) {
+                        System.out.println(
+                                "HIT request did not complete successfully.");
+                    }
+
                 } else if ("2".equals(choice)) {
                     dealer.stand(playerId, requestId);
                 } else {
@@ -119,25 +182,20 @@ public class ClientMain {
 
         snapshot.getPlayers().forEach(player -> {
             System.out.println(
-                    player.getName() + " - Score: " + player.getScore()
-            );
+                    player.getName() + " - Score: " + player.getScore());
         });
 
         System.out.println(
-                "Dealer score: " + snapshot.getDealerScore()
-        );
+                "Dealer score: " + snapshot.getDealerScore());
 
         if (snapshot.getCurrentPlayerId() != null) {
             System.out.println(
-                    "Current player ID: " + snapshot.getCurrentPlayerId()
-            );
+                    "Current player ID: " + snapshot.getCurrentPlayerId());
         }
 
         if (!snapshot.getResults().isEmpty()) {
             System.out.println("Results:");
-            snapshot.getResults().forEach((id, result) ->
-                    System.out.println(id + ": " + result)
-            );
+            snapshot.getResults().forEach((id, result) -> System.out.println(id + ": " + result));
         }
 
         System.out.println("=================================\n");
