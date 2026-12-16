@@ -9,6 +9,8 @@ import com.reliableblackjack.remote.dto.GameSnapshot;
 
 import java.rmi.RemoteException;
 import java.rmi.server.UnicastRemoteObject;
+import java.util.HashMap;
+import java.util.Map;
 
 public class DealerService extends UnicastRemoteObject
         implements DealerRemote {
@@ -17,7 +19,12 @@ public class DealerService extends UnicastRemoteObject
 
     private final Game game;
 
-    private final DelaySimulator delaySimulator = new DelaySimulator(5000);
+    private final DelaySimulator delaySimulator =
+            new DelaySimulator(5000);
+
+    // Memorizza le risposte delle richieste già elaborate.
+    private final Map<String, GameSnapshot> processedRequests =
+            new HashMap<>();
 
     public DealerService() throws RemoteException {
         super();
@@ -41,33 +48,72 @@ public class DealerService extends UnicastRemoteObject
     }
 
     @Override
-    public synchronized GameSnapshot hit(String playerId, String requestId)
-            throws RemoteException {
+    public synchronized GameSnapshot hit(
+            String playerId,
+            String requestId
+    ) throws RemoteException {
 
         validateRequestId(requestId);
 
-        // Esegue l'operazione di gioco.
+        // Se la richiesta è già stata elaborata,
+        // restituisce la risposta precedente.
+        if (processedRequests.containsKey(requestId)) {
+            System.out.println(
+                    "Duplicate HIT request detected: " + requestId
+            );
+
+            return processedRequests.get(requestId);
+        }
+
+        // Prima esecuzione della richiesta.
+        System.out.println(
+                "Processing new HIT request: " + requestId
+        );
+
         game.hit(playerId);
 
-        // Prepara la risposta.
         GameSnapshot snapshot = game.getSnapshot();
 
-        // Simula un ritardo prima di inviare la risposta al client.
+        // Registra la risposta prima di restituirla.
+        processedRequests.put(requestId, snapshot);
+
+        // Simula un ritardo prima di inviare la risposta.
         delaySimulator.applyDelay();
 
         return snapshot;
     }
 
     @Override
-    public synchronized GameSnapshot stand(String playerId, String requestId)
-            throws RemoteException {
+    public synchronized GameSnapshot stand(
+            String playerId,
+            String requestId
+    ) throws RemoteException {
 
         validateRequestId(requestId);
 
-        // TODO: implementare la deduplicazione tramite requestId.
+        // Se la richiesta è già stata elaborata,
+        // restituisce la risposta precedente.
+        if (processedRequests.containsKey(requestId)) {
+            System.out.println(
+                    "Duplicate STAND request detected: " + requestId
+            );
+
+            return processedRequests.get(requestId);
+        }
+
+        // Prima esecuzione della richiesta.
+        System.out.println(
+                "Processing new STAND request: " + requestId
+        );
+
         game.stand(playerId);
 
-        return game.getSnapshot();
+        GameSnapshot snapshot = game.getSnapshot();
+
+        // Registra la risposta.
+        processedRequests.put(requestId, snapshot);
+
+        return snapshot;
     }
 
     @Override
