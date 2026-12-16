@@ -23,11 +23,12 @@ public class ClientMain {
     private static final int MAX_RETRIES = 1;
     private static final int RETRY_DELAY_MILLIS = 500;
 
-    private static final ExecutorService remoteExecutor = Executors.newCachedThreadPool(task -> {
-        Thread thread = new Thread(task, "rmi-request-worker");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ExecutorService remoteExecutor =
+            Executors.newCachedThreadPool(task -> {
+                Thread thread = new Thread(task, "rmi-request-worker");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     public static void main(String[] args) {
 
@@ -38,10 +39,12 @@ public class ClientMain {
         try {
             Registry registry = LocateRegistry.getRegistry(
                     serverHost,
-                    RMI_PORT);
+                    RMI_PORT
+            );
 
             DealerRemote dealer = (DealerRemote) registry.lookup(
-                    SERVICE_NAME);
+                    SERVICE_NAME
+            );
 
             Scanner scanner = new Scanner(System.in);
 
@@ -66,15 +69,19 @@ public class ClientMain {
 
                 if ("WAITING".equals(snapshot.getStatus())) {
 
-                    boolean isFirstPlayer = !snapshot.getPlayers().isEmpty()
+                    boolean isFirstPlayer =
+                            !snapshot.getPlayers().isEmpty()
                             && playerId.equals(
-                                    snapshot.getPlayers().get(0).getId());
+                                    snapshot.getPlayers().get(0).getId()
+                            );
 
                     if (isFirstPlayer) {
                         System.out.println(
-                                "You are the first registered player.");
+                                "You are the first registered player."
+                        );
                         System.out.print(
-                                "Type START to begin the game: ");
+                                "Type START to begin the game: "
+                        );
 
                         String command = scanner.nextLine();
 
@@ -83,7 +90,8 @@ public class ClientMain {
                         }
                     } else {
                         System.out.println(
-                                "Waiting for the first player to start...");
+                                "Waiting for the first player to start..."
+                        );
                         Thread.sleep(1000);
                     }
 
@@ -109,18 +117,25 @@ public class ClientMain {
 
                     boolean completed = false;
 
-                    for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+                    for (int attempt = 0;
+                            attempt <= MAX_RETRIES;
+                            attempt++) {
 
                         System.out.println(
-                                "Sending HIT request. Attempt: " + (attempt + 1));
+                                "Sending HIT request. Attempt: "
+                                        + (attempt + 1)
+                        );
 
-                        Future<GameSnapshot> hitFuture = remoteExecutor.submit(
-                                () -> dealer.hit(playerId, requestId));
+                        Future<GameSnapshot> hitFuture =
+                                remoteExecutor.submit(
+                                        () -> dealer.hit(playerId, requestId)
+                                );
 
                         try {
                             hitFuture.get(
                                     REQUEST_TIMEOUT_SECONDS,
-                                    TimeUnit.SECONDS);
+                                    TimeUnit.SECONDS
+                            );
 
                             System.out.println("HIT response received.");
                             completed = true;
@@ -131,12 +146,16 @@ public class ClientMain {
                             hitFuture.cancel(true);
 
                             System.out.println(
-                                    "TIMEOUT: HIT response not received within "
+                                    "TIMEOUT: HIT response not received "
+                                            + "within "
                                             + REQUEST_TIMEOUT_SECONDS
-                                            + " seconds.");
+                                            + " seconds."
+                            );
 
                             if (attempt < MAX_RETRIES) {
-                                System.out.println("Retrying the same HIT request...");
+                                System.out.println(
+                                        "Retrying the same HIT request..."
+                                );
 
                                 Thread.sleep(RETRY_DELAY_MILLIS);
                             }
@@ -144,7 +163,8 @@ public class ClientMain {
                         } catch (ExecutionException e) {
 
                             System.err.println(
-                                    "HIT request failed: " + e.getCause());
+                                    "HIT request failed: " + e.getCause()
+                            );
                             break;
 
                         } catch (InterruptedException e) {
@@ -152,19 +172,43 @@ public class ClientMain {
                             hitFuture.cancel(true);
                             Thread.currentThread().interrupt();
 
-                            System.err.println("HIT request interrupted.");
+                            System.err.println(
+                                    "HIT request interrupted."
+                            );
                             return;
                         }
                     }
 
                     if (!completed) {
+
                         System.out.println(
-                                "HIT request did not complete successfully.");
+                                "HIT response was not confirmed."
+                        );
+
+                        System.out.println(
+                                "Refreshing authoritative game state "
+                                        + "before another action..."
+                        );
+
+                        GameSnapshot refreshedSnapshot =
+                                dealer.getGameSnapshot();
+
+                        printSnapshot(refreshedSnapshot);
+
+                        if ("FINISHED".equals(
+                                refreshedSnapshot.getStatus())) {
+
+                            System.out.println("Game finished.");
+                            break;
+                        }
                     }
 
                 } else if ("2".equals(choice)) {
+
                     dealer.stand(playerId, requestId);
+
                 } else {
+
                     System.out.println("Invalid choice.");
                 }
             }
@@ -182,20 +226,25 @@ public class ClientMain {
 
         snapshot.getPlayers().forEach(player -> {
             System.out.println(
-                    player.getName() + " - Score: " + player.getScore());
+                    player.getName() + " - Score: " + player.getScore()
+            );
         });
 
         System.out.println(
-                "Dealer score: " + snapshot.getDealerScore());
+                "Dealer score: " + snapshot.getDealerScore()
+        );
 
         if (snapshot.getCurrentPlayerId() != null) {
             System.out.println(
-                    "Current player ID: " + snapshot.getCurrentPlayerId());
+                    "Current player ID: " + snapshot.getCurrentPlayerId()
+            );
         }
 
         if (!snapshot.getResults().isEmpty()) {
             System.out.println("Results:");
-            snapshot.getResults().forEach((id, result) -> System.out.println(id + ": " + result));
+            snapshot.getResults().forEach((id, result) ->
+                    System.out.println(id + ": " + result)
+            );
         }
 
         System.out.println("=================================\n");

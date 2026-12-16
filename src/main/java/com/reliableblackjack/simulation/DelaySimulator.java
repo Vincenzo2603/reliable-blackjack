@@ -23,16 +23,21 @@ public class DelaySimulator {
 
         try {
             System.out.println(
-                    "Simulating network delay: "
-                            + delayMillis + " ms");
+                    "Simulating lost response: delaying reply for "
+                            + delayMillis + " ms"
+            );
 
             Thread.sleep(delayMillis);
+
+            System.out.println(
+                    "Simulated response delay completed."
+            );
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
 
             throw new RemoteException(
-                    "Delay simulation was interrupted", e);
+                    "Response delay simulation was interrupted", e);
         }
     }
 }

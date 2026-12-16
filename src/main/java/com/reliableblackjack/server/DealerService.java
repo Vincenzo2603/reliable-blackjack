@@ -18,17 +18,67 @@ public class DealerService extends UnicastRemoteObject
     private static final long serialVersionUID = 1L;
 
     private final Game game;
+    private final MetricsCollector metrics;
+    private final boolean idempotencyEnabled;
+    private final long delayMillis;
 
-    private final DelaySimulator delaySimulator =
-            new DelaySimulator(5000);
+    private final DelaySimulator delaySimulator;
 
-    // Memorizza le risposte delle richieste già elaborate.
-    private final Map<String, GameSnapshot> processedRequests =
+    private final Map<String, ProcessedRequest> processedRequests =
             new HashMap<>();
 
+    private boolean gameCompletionRecorded;
+
+    private enum Operation {
+        HIT,
+        STAND
+    }
+
+    private static class ProcessedRequest {
+
+        private final String playerId;
+        private final Operation operation;
+        private final GameSnapshot response;
+
+        private ProcessedRequest(
+                String playerId,
+                Operation operation,
+                GameSnapshot response
+        ) {
+            this.playerId = playerId;
+            this.operation = operation;
+            this.response = response;
+        }
+    }
+
     public DealerService() throws RemoteException {
+        this(new MetricsCollector());
+    }
+
+    public DealerService(MetricsCollector metrics)
+            throws RemoteException {
+
         super();
+
         this.game = new Game();
+        this.metrics = metrics;
+
+        this.idempotencyEnabled = Boolean.parseBoolean(
+                System.getProperty("blackjack.idempotency", "true")
+        );
+
+        this.delayMillis = Long.getLong(
+                "blackjack.delayMillis", 10000L
+        );
+
+        this.delaySimulator = new DelaySimulator(delayMillis);
+
+        System.out.println(
+                "Idempotency enabled: " + idempotencyEnabled
+        );
+        System.out.println(
+                "Response delay: " + delayMillis + " ms"
+        );
     }
 
     @Override
@@ -44,7 +94,11 @@ public class DealerService extends UnicastRemoteObject
             throws RemoteException {
 
         game.start();
-        return game.getSnapshot();
+
+        GameSnapshot snapshot = game.getSnapshot();
+        recordCompletionIfNeeded(snapshot);
+
+        return snapshot;
     }
 
     @Override
@@ -53,34 +107,48 @@ public class DealerService extends UnicastRemoteObject
             String requestId
     ) throws RemoteException {
 
-        validateRequestId(requestId);
+        validateRequest(playerId, requestId);
+        metrics.recordRequest();
 
-        // Se la richiesta è già stata elaborata,
-        // restituisce la risposta precedente.
-        if (processedRequests.containsKey(requestId)) {
-            System.out.println(
-                    "Duplicate HIT request detected: " + requestId
+        long startTime = System.nanoTime();
+
+        try {
+            GameSnapshot previousResponse = getPreviousResponse(
+                    playerId, requestId, Operation.HIT
             );
 
-            return processedRequests.get(requestId);
+            if (previousResponse != null) {
+                metrics.recordDuplicate();
+
+                System.out.println(
+                        "Duplicate HIT request detected: " + requestId
+                );
+
+                return previousResponse;
+            }
+
+            System.out.println(
+                    "Processing new HIT request: " + requestId
+            );
+
+            game.hit(playerId);
+            metrics.recordExecution("HIT");
+
+            GameSnapshot snapshot = game.getSnapshot();
+
+            rememberRequest(
+                    playerId, requestId, Operation.HIT, snapshot
+            );
+
+            recordCompletionIfNeeded(snapshot);
+
+            delaySimulator.applyDelay();
+
+            return snapshot;
+
+        } finally {
+            metrics.recordLatency(System.nanoTime() - startTime);
         }
-
-        // Prima esecuzione della richiesta.
-        System.out.println(
-                "Processing new HIT request: " + requestId
-        );
-
-        game.hit(playerId);
-
-        GameSnapshot snapshot = game.getSnapshot();
-
-        // Registra la risposta prima di restituirla.
-        processedRequests.put(requestId, snapshot);
-
-        // Simula un ritardo prima di inviare la risposta.
-        delaySimulator.applyDelay();
-
-        return snapshot;
     }
 
     @Override
@@ -89,31 +157,46 @@ public class DealerService extends UnicastRemoteObject
             String requestId
     ) throws RemoteException {
 
-        validateRequestId(requestId);
+        validateRequest(playerId, requestId);
+        metrics.recordRequest();
 
-        // Se la richiesta è già stata elaborata,
-        // restituisce la risposta precedente.
-        if (processedRequests.containsKey(requestId)) {
-            System.out.println(
-                    "Duplicate STAND request detected: " + requestId
+        long startTime = System.nanoTime();
+
+        try {
+            GameSnapshot previousResponse = getPreviousResponse(
+                    playerId, requestId, Operation.STAND
             );
 
-            return processedRequests.get(requestId);
+            if (previousResponse != null) {
+                metrics.recordDuplicate();
+
+                System.out.println(
+                        "Duplicate STAND request detected: " + requestId
+                );
+
+                return previousResponse;
+            }
+
+            System.out.println(
+                    "Processing new STAND request: " + requestId
+            );
+
+            game.stand(playerId);
+            metrics.recordExecution("STAND");
+
+            GameSnapshot snapshot = game.getSnapshot();
+
+            rememberRequest(
+                    playerId, requestId, Operation.STAND, snapshot
+            );
+
+            recordCompletionIfNeeded(snapshot);
+
+            return snapshot;
+
+        } finally {
+            metrics.recordLatency(System.nanoTime() - startTime);
         }
-
-        // Prima esecuzione della richiesta.
-        System.out.println(
-                "Processing new STAND request: " + requestId
-        );
-
-        game.stand(playerId);
-
-        GameSnapshot snapshot = game.getSnapshot();
-
-        // Registra la risposta.
-        processedRequests.put(requestId, snapshot);
-
-        return snapshot;
     }
 
     @Override
@@ -123,10 +206,79 @@ public class DealerService extends UnicastRemoteObject
         return game.getSnapshot();
     }
 
-    private void validateRequestId(String requestId) {
+    private GameSnapshot getPreviousResponse(
+            String playerId,
+            String requestId,
+            Operation operation
+    ) throws RemoteException {
+
+        if (!idempotencyEnabled) {
+            return null;
+        }
+
+        ProcessedRequest previous = processedRequests.get(requestId);
+
+        if (previous == null) {
+            return null;
+        }
+
+        if (!previous.playerId.equals(playerId)
+                || previous.operation != operation) {
+
+            throw new RemoteException(
+                    "Request ID already used for a different operation"
+            );
+        }
+
+        return previous.response;
+    }
+
+    private void rememberRequest(
+            String playerId,
+            String requestId,
+            Operation operation,
+            GameSnapshot response
+    ) {
+
+        if (!idempotencyEnabled) {
+            return;
+        }
+
+        processedRequests.put(
+                requestId,
+                new ProcessedRequest(
+                        playerId,
+                        operation,
+                        response
+                )
+        );
+    }
+
+    private void recordCompletionIfNeeded(GameSnapshot snapshot) {
+
+        if (!gameCompletionRecorded
+                && "FINISHED".equals(snapshot.getStatus())) {
+
+            metrics.recordCompletedGame();
+            gameCompletionRecorded = true;
+        }
+    }
+
+    private void validateRequest(
+            String playerId,
+            String requestId
+    ) {
+
+        if (playerId == null || playerId.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Player ID cannot be null or blank"
+            );
+        }
+
         if (requestId == null || requestId.isBlank()) {
             throw new IllegalArgumentException(
-                    "Request ID cannot be null or blank");
+                    "Request ID cannot be null or blank"
+            );
         }
     }
 }

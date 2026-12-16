@@ -11,8 +11,11 @@ com\reliableblackjack\remote\DealerRemote.class
 com\reliableblackjack\game\Game$Result.class
 com\reliableblackjack\common\Deck.class
 com\reliableblackjack\common\Card.class
+com\reliableblackjack\server\DealerService$ProcessedRequest.class
 com\reliableblackjack\game\Game$Status.class
 com\reliableblackjack\simulation\DelaySimulator.class
 com\reliableblackjack\common\Card$Suit.class
 com\reliableblackjack\game\Player.class
+com\reliableblackjack\server\DealerService$Operation.class
 com\reliableblackjack\remote\dto\CardDto.class
+com\reliableblackjack\server\MetricsCollector.class

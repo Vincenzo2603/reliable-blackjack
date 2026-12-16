@@ -1,0 +1,4 @@
+idempotency,delay_ms,total_requests,executed_operations,hit_executed,stand_executed,duplicate_requests,completed_games,average_latency_ms,max_latency_ms
+true,10000,0,0,0,0,0,0,0.00,0.00
+false,10000,4,3,3,0,0,1,7502.31,10004.51
+true,10000,10,5,5,0,5,1,5001.01,10003.82
